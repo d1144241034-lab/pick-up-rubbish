@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SDGs 不塑永續-淨灘</title>
+  <style>
+    :root{
+      --header-height:64px;
+      --beach-sand:#f3d6a9;
+      --sea-blue:#7ad0e6;
+    }
+    html,body{height:100%;margin:0;font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans CJK TC", sans-serif;background:linear-gradient(#c0e9ff 0%, #7ad0e6 30%, var(--beach-sand) 60%);}
+    header{
+      position:fixed;top:0;left:0;right:0;height:var(--header-height);display:flex;align-items:center;justify-content:space-between;padding:0 18px;box-sizing:border-box;z-index:1000;
+    }
+    .title{font-size:20px;font-weight:800;line-height:1;color:#064;}
+    .status{display:flex;gap:18px;align-items:center;font-weight:600}
+    .status div{background:rgba(255,255,255,0.6);padding:6px 10px;border-radius:8px}
+
+    main{padding-top:var(--header-height);height:100%;box-sizing:border-box;position:relative;}
+    .shore{position:absolute;left:0;right:0;bottom:0;height:55vh;overflow:hidden;}
+    .sand{position:absolute;left:0;right:0;bottom:0;height:100%;background:linear-gradient(180deg, rgba(243,214,169,0.85) 0%, rgba(238,200,134,1) 60%);box-shadow:inset 0 120px 80px -60px rgba(255,255,255,0.12);}
+
+    .trash{position:absolute;user-select:none;cursor:pointer;transition:transform 200ms ease, opacity 200ms ease;display:flex;align-items:center;justify-content:center}
+    .trash:active{transform:scale(0.95)}
+
+    .type-pet{font-size:28px;padding:6px 8px}
+    .type-paper{font-size:20px;padding:4px 6px}
+    .type-box{font-size:30px;padding:8px 10px}
+    .type-bag{font-size:26px;padding:6px 8px}
+    .type-foam{font-size:32px;padding:8px 10px}
+    .type-cup{font-size:22px;padding:5px 6px}
+    .type-other{font-size:24px;padding:6px 7px}
+
+    .trash span{filter:drop-shadow(0 2px 2px rgba(0,0,0,0.2));}
+
+    .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.45);z-index:2000;opacity:0;pointer-events:none;transition:opacity 250ms ease}
+    .overlay.show{opacity:1;pointer-events:auto}
+    .panel{background:white;padding:28px;border-radius:12px;min-width:280px;text-align:center}
+    .panel h2{margin:0 0 10px;font-size:22px}
+    .panel button{margin-top:12px;padding:10px 14px;border-radius:8px;border:0;background:#2185d0;color:#fff;font-weight:700;cursor:pointer}
+
+    @media (max-width:520px){.title{font-size:18px}.status{font-size:14px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">SDGs 不塑永續-淨灘</div>
+    <div class="status">
+      <div id="score">分數：0</div>
+      <div id="remaining">剩餘：50</div>
+    </div>
+  </header>
+  <main>
+    <section class="shore">
+      <div class="sand" id="sand"></div>
+    </section>
+
+    <div class="overlay" id="overlay">
+      <div class="panel">
+        <h2 id="overlay-title">任務成功！</h2>
+        <div id="overlay-sub">你已清理完海灘，總分：<strong id="final-score">0</strong></div>
+        <button id="next-btn">前往下一關</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const TRASH_COUNT = 50;
+    const TRASH_TYPES = [
+      {key:'pet',name:'保特瓶',emoji:'🥤',volume:3,score:10,cls:'type-pet'},
+      {key:'paper',name:'紙類',emoji:'🧻',volume:1,score:4,cls:'type-paper'},
+      {key:'box',name:'餐盒',emoji:'🍱',volume:4,score:12,cls:'type-box'},
+      {key:'bag',name:'塑膠袋',emoji:'🛍️',volume:2,score:6,cls:'type-bag'},
+      {key:'foam',name:'保麗龍',emoji:'🧊',volume:5,score:16,cls:'type-foam'},
+      {key:'cup',name:'飲料杯',emoji:'🥛',volume:2,score:6,cls:'type-cup'},
+      {key:'other',name:'漂流垃圾',emoji:'🔸',volume:2,score:5,cls:'type-other'}
+    ];
+
+    const sand = document.getElementById('sand');
+    const scoreEl = document.getElementById('score');
+    const remainEl = document.getElementById('remaining');
+    const overlay = document.getElementById('overlay');
+    const finalScoreEl = document.getElementById('final-score');
+    const nextBtn = document.getElementById('next-btn');
+
+    let score = 0;
+    let remaining = TRASH_COUNT;
+
+    function updateHUD(){
+      scoreEl.textContent = '分數：' + score;
+      remainEl.textContent = '剩餘：' + remaining;
+    }
+
+    function rnd(min, max){ return Math.floor(Math.random() * (max - min + 1)) + min }
+
+    function spawnTrash(){
+      for(let i=0;i<TRASH_COUNT;i++){
+        const type = TRASH_TYPES[rnd(0, TRASH_TYPES.length-1)];
+        const el = document.createElement('div');
+        el.className = 'trash ' + type.cls;
+        el.dataset.score = type.score;
+        el.dataset.name = type.name;
+        el.title = type.name + '（點擊撿起）';
+        const span = document.createElement('span');
+        span.textContent = type.emoji;
+        el.appendChild(span);
+        sand.appendChild(el);
+      }
+
+      const items = Array.from(sand.querySelectorAll('.trash'));
+      const rect = sand.getBoundingClientRect();
+      const padding = 12;
+
+      items.forEach(el => {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const x = rnd(padding, Math.max(padding, rect.width - w - padding));
+        const y = rnd(Math.floor(rect.height * 0.35), Math.max(padding, rect.height - h - padding));
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        const angle = rnd(-60, 60);
+        el.style.transform = `rotate(${angle}deg)`;
+        el.style.zIndex = 200 + rnd(0,30);
+        el.addEventListener('click', onPick);
+      });
+      updateHUD();
+    }
+
+    function onPick(e){
+      const el = e.currentTarget;
+      const pts = parseInt(el.dataset.score || '0',10);
+      el.style.opacity = '0';
+      el.style.transform += ' scale(0.3)';
+      setTimeout(()=>{ if(el.parentNode) el.parentNode.removeChild(el); },220);
+      score += pts;
+      remaining -= 1;
+      updateHUD();
+      if(remaining <= 0){ finishGame(); }
+    }
+
+    function finishGame(){
+      finalScoreEl.textContent = score;
+      overlay.classList.add('show');
+    }
+
+    nextBtn.addEventListener('click', ()=>{ overlay.classList.remove('show'); resetGame(); });
+
+    function resetGame(){
+      sand.querySelectorAll('.trash').forEach(n=>n.remove());
+      score = 0; remaining = TRASH_COUNT;
+      updateHUD();
+      spawnTrash();
+    }
+
+    window.addEventListener('load', ()=>{ spawnTrash(); window.addEventListener('resize', ()=>{ const existing = sand.querySelectorAll('.trash'); if(existing.length===0)return; sand.querySelectorAll('.trash').forEach(n=>n.remove()); resetGame(); }); });
+  </script>
+</body>
+</html>
